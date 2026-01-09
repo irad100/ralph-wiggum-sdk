@@ -3,12 +3,13 @@
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from claude_agent_sdk import ClaudeSDKClient, ClaudeAgentOptions, HookMatcher
 from claude_agent_sdk.types import Message
 
 from .completion import check_completion
+from .prd import load_prd
 from .state import (
     LoopState,
     create_initial_state,
@@ -148,7 +149,70 @@ class RalphLoop:
         self.completion_promise = completion_promise
         self.cwd = cwd or str(Path.cwd())
         self.permission_mode = permission_mode
+        self.prd_file: str | None = None
         self._client: ClaudeSDKClient | None = None
+
+    @classmethod
+    def from_prd(
+        cls,
+        prd_file: str | Path,
+        max_iterations: int | None = None,
+        completion_promise: str | None = None,
+        cwd: str | None = None,
+        permission_mode: Literal[
+            "default", "acceptEdits", "plan", "bypassPermissions"
+        ] = "acceptEdits",
+    ) -> Self:
+        """Create a RalphLoop from a PRD file.
+
+        PRD files use markdown with YAML frontmatter format:
+
+        ```markdown
+        ---
+        max_iterations: 10
+        completion_promise: DONE
+        ---
+
+        Your prompt content here...
+        ```
+
+        Args:
+            prd_file: Path to the PRD file
+            max_iterations: Override max_iterations from PRD (optional)
+            completion_promise: Override completion_promise from PRD (optional)
+            cwd: Working directory (defaults to current directory)
+            permission_mode: Permission mode for Claude Agent SDK
+
+        Returns:
+            Configured RalphLoop instance
+
+        Raises:
+            PRDError: If PRD file cannot be read or is invalid
+        """
+        config = load_prd(prd_file)
+
+        # Apply overrides (explicit params take precedence over PRD)
+        effective_max_iterations = (
+            max_iterations if max_iterations is not None else config.max_iterations
+        )
+        effective_completion_promise = (
+            completion_promise
+            if completion_promise is not None
+            else config.completion_promise
+        )
+
+        instance = cls(
+            prompt=config.prompt,
+            max_iterations=effective_max_iterations,
+            completion_promise=effective_completion_promise,
+            cwd=cwd,
+            permission_mode=permission_mode,
+        )
+
+        # Store PRD file path for state tracking
+        instance.prd_file = config.source_file
+
+        return instance
 
     async def run(self) -> AsyncIterator[Message]:
         """Run the Ralph Loop, yielding messages from each iteration.
@@ -164,6 +228,7 @@ class RalphLoop:
             prompt=self.prompt,
             max_iterations=self.max_iterations,
             completion_promise=self.completion_promise,
+            prd_file=self.prd_file,
         )
         write_state(self.cwd, initial_state)
 

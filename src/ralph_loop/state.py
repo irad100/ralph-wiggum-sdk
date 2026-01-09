@@ -20,6 +20,7 @@ class LoopState:
     completion_promise: str | None
     started_at: str
     prompt: str
+    prd_file: str | None = None
 
 
 def _get_state_path(cwd: str | None = None) -> Path:
@@ -115,6 +116,7 @@ def read_state(cwd: str | None = None) -> LoopState | None:
         completion_promise=frontmatter.get("completion_promise"),
         started_at=frontmatter.get("started_at", ""),
         prompt=prompt,
+        prd_file=frontmatter.get("prd_file"),
     )
 
 
@@ -136,6 +138,7 @@ def write_state(cwd: str | None = None, state: LoopState | None = None) -> None:
         f"max_iterations: {_format_yaml_value(state.max_iterations)}",
         f"completion_promise: {_format_yaml_value(state.completion_promise)}",
         f"started_at: {_format_yaml_value(state.started_at)}",
+        f"prd_file: {_format_yaml_value(state.prd_file)}",
         "---",
         "",
         state.prompt,
@@ -162,6 +165,7 @@ def create_initial_state(
     prompt: str,
     max_iterations: int | None = None,
     completion_promise: str | None = None,
+    prd_file: str | None = None,
 ) -> LoopState:
     """Create a new initial loop state."""
     return LoopState(
@@ -171,4 +175,5 @@ def create_initial_state(
         completion_promise=completion_promise,
         started_at=datetime.now().isoformat(),
         prompt=prompt,
+        prd_file=prd_file,
     )
